@@ -138,6 +138,33 @@ Operational, Degraded, Misconfigured and Unreachable.
 Sources: [Status page](../frontend/src/pages/StatusPage.tsx) and
 [probe definitions and status aggregation](../frontend/src/lib/deploymentHealth.ts).
 
+## Alert prioritization (#1255)
+
+Owner for review: operations and frontend maintainers. Use the
+[operator alert prioritization guide](operator-alert-prioritization.md) when
+triaging active alerts on the operator dashboard. The guide defines the
+severity labels and the recommended action order; it does not change the
+dashboard's existing alert detection, status aggregation, or contract
+behavior.
+
+Severity labels, from most to least urgent:
+
+| Label | Meaning | Recommended action order |
+| --- | --- | --- |
+| Critical | Confirmed loss of a required safety control or an active incident affecting transfers | Contain first: verify the affected network and contract IDs, then follow the [incident runbook](incident-response.md) before any other work. |
+| High | A required check is failing or configuration is invalid, with direct operational impact | Confirm the failure with a fresh check, then correct configuration or authority before retrying affected actions. |
+| Medium | Degraded or stale evidence that may hide a problem | Refresh and review individual results; do not assume availability or eligibility until re-verified. |
+| Low | Informational drift or maintenance notices with no confirmed impact | Schedule review during normal operations and record the outcome. |
+
+Action order: (1) confirm the alert against current evidence, (2) contain any
+Critical or High condition, (3) restore or correct the affected control, and
+(4) re-verify and record the result. Severity labels are triage guidance, not
+new `HealthStatus` enum values, and an alert label is never proof of contract
+authority or transaction success.
+
+Sources: [operator alert prioritization guide](operator-alert-prioritization.md)
+and [probe definitions and status aggregation](../frontend/src/lib/deploymentHealth.ts).
+
 ## Validation record and review procedure
 
 Performed: static source inspection on 2026-12-18 of the linked pages, helper

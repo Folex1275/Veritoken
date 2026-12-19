@@ -16,6 +16,7 @@ For runnable, end-to-end examples (including this SDK vs. raw JS/Python), see
 - [Install](#install)
 - [Getting started](#getting-started)
 - [Network configuration](#network-configuration)
+- [Network selection matrix](#network-selection-matrix)
 - [Building clients: `createClients` / `ClientFactory`](#building-clients-createclients--clientfactory)
 - [Contract-by-contract reference](#contract-by-contract-reference)
 - [Error handling](#error-handling)
@@ -187,6 +188,28 @@ Env-var overrides work identically to built-in networks — set
 `VERITOKEN_NETWORK_PASSPHRASE` (or the `SOROBAN_RPC_URL`/`STELLAR_NETWORK_PASSPHRASE`/
 `VITE_`-prefixed equivalents) to switch entirely via environment, no code
 changes required.
+
+### Network selection matrix
+
+For a side-by-side comparison of `testnet`, `mainnet`, `futurenet`, and
+`standalone` — including the required environment variables, default RPC
+endpoints, network passphrases, and `allowHttp` rules — see
+[docs/sdk-network-selection-matrix.md](../docs/sdk-network-selection-matrix.md).
+
+In short:
+
+| Network | Default RPC | `allowHttp` default | Required env vars (when not passing overrides) |
+|---|---|---|---|
+| `testnet` | Built-in testnet RPC | `false` | None — `VERITOKEN_NETWORK=testnet` (or `STELLAR_NETWORK` / `VITE_STELLAR_NETWORK`) selects it |
+| `mainnet` | Built-in mainnet RPC | `false` | `VERITOKEN_NETWORK=mainnet` (or `STELLAR_NETWORK` / `VITE_STELLAR_NETWORK`) |
+| `futurenet` | Built-in futurenet RPC | `false` | `VERITOKEN_NETWORK=futurenet` (or `STELLAR_NETWORK` / `VITE_STELLAR_NETWORK`) |
+| `standalone` | Local quickstart node | `true` | `VERITOKEN_NETWORK=standalone`; optionally `VERITOKEN_RPC_URL` for a non-default port |
+
+Contract IDs are always supplied by the caller (for example
+`VITE_KYC_REGISTRY_ID`, `VITE_RWA_TOKEN_ID`) — the SDK does not ship default
+contract IDs for any network. Custom networks require both `rpcUrl` and
+`networkPassphrase`; see
+[Custom networks and RPC endpoints](#custom-networks-and-rpc-endpoints-451).
 
 ## Building clients: `createClients` / `ClientFactory`
 
