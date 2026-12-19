@@ -17,6 +17,28 @@
  *   4. submission        — transaction broadcast failures
  *   5. timeout           — confirmation or request timeouts
  *   6. contract_rejection — contract-level revert / rejection
+ *
+ * Cancellation and timeout guidance (see docs/sdk_cancellation_and_timeout.md):
+ * - User cancellation: an AbortSignal aborted by the caller (e.g. the user
+ *   navigates away or clicks "Cancel"). Treat as terminal for that attempt;
+ *   do not auto-retry. If the transaction may already have been broadcast,
+ *   poll its status by hash before deciding whether to resubmit.
+ * - RPC cancellation: the transport/provider aborts an in-flight request
+ *   (e.g. request timeout or connection reset). This is transient; retry with
+ *   backoff while the caller's signal is still active.
+ * - Stale polling: a confirmation poll that resolves after the caller has
+ *   cancelled or after a newer attempt superseded it. Discard the stale
+ *   result; never let it overwrite newer state or trigger a resubmit.
+ *
+ * The timeout scenario below (5) illustrates a confirmation timeout only.
+ * User cancellation, RPC cancellation, and stale polling are documented in
+ * the guidance and are not exercised here because this example is
+ * read-only and does not run a real transaction pipeline.
+ *
+ * Validation:
+ *   npx tsx docs/examples/sdk_error_handling_example.ts
+ *   (Requires the workspace SDK to be built/installed. No RPC endpoint or
+ *   secret key is needed; all scenarios are synthetic and offline.)
  */
 
 import {
@@ -267,9 +289,11 @@ function demoSubmission(): void {
 }
 
 function demoTimeout(): void {
-  console.log('\n[5] Timeout error');
+  console.log('\n[5] Timeout error (confirmation timeout)');
   try {
-    // Simulate a confirmation timeout.
+    // Simulate a confirmation timeout. This is distinct from user
+    // cancellation and RPC cancellation; see the header notes and
+    // docs/sdk_cancellation_and_timeout.md.
     throw new TimeoutError(
       `Timed out waiting for confirmation of ${SYNTHETIC_TX_HASH}`,
     );

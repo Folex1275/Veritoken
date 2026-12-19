@@ -13,6 +13,22 @@ For runnable, end-to-end examples (including this SDK vs. raw JS/Python), see
 
 ## Contents
 
+### Navigation by task
+
+| I want to... | Go to |
+|---|---|
+| Install the SDK and its peer dependency | [Install](#install) |
+| Configure a network, RPC endpoint, or contract IDs | [Network configuration](#network-configuration), [Network selection matrix](#network-selection-matrix) |
+| Build clients (`createClients` / `ClientFactory`) | [Building clients](#building-clients-createclients--clientfactory) |
+| Look up a method on a specific contract | [Contract-by-contract reference](#contract-by-contract-reference), [Public SDK method index](#public-sdk-method-index) |
+| Run a runnable example | [SDK walkthroughs](#sdk-walkthroughs), [../docs/examples/](../docs/examples/) |
+| Handle errors, retries, timeouts, or cancellation | [Error handling](#error-handling), [Retries and timeouts](#retries-and-timeouts), [Cancellation and timeout guidance](#cancellation-and-timeout-guidance) |
+| Run or write tests | [Running the SDK tests](#running-the-sdk-tests), [Testing your integration](#testing-your-integration) |
+| Verify the published package shape | [Package smoke-test procedure](#package-smoke-test-procedure) |
+| Understand versioning and deprecations | [Versioning and breaking changes](#versioning-and-breaking-changes), [Deprecation notice template](#deprecation-notice-template) |
+
+### Full table of contents
+
 - [Install](#install)
 - [Getting started](#getting-started)
 - [Quickstart data flow](#quickstart-data-flow)
@@ -24,14 +40,26 @@ For runnable, end-to-end examples (including this SDK vs. raw JS/Python), see
 - [Working with token amounts (`bigint`)](#working-with-token-amounts-bigint)
 - [Error handling](#error-handling)
 - [Retries and timeouts](#retries-and-timeouts)
+- [Cancellation and timeout guidance](#cancellation-and-timeout-guidance)
 - [Fee, timeout, retry, and polling configuration](#fee-timeout-retry-and-polling-configuration)
 - [Event parsing](#event-parsing)
 - [Auth helpers](#auth-helpers)
 - [Running the SDK tests](#running-the-sdk-tests)
 - [Testing your integration](#testing-your-integration)
+- [Package smoke-test procedure](#package-smoke-test-procedure)
 - [SDK fixture refresh checklist](#sdk-fixture-refresh-checklist)
 - [SDK walkthroughs](#sdk-walkthroughs)
+- [Versioning and breaking changes](#versioning-and-breaking-changes)
+- [Deprecation notice template](#deprecation-notice-template)
 - [Adding a new contract client](#adding-a-new-contract-client)
+
+### Related documents
+
+- [../docs/contract-api-reference.md](../docs/contract-api-reference.md) — full public method, data-structure, and error-code reference across all six contracts.
+- [../docs/contract-error-catalog.md](../docs/contract-error-catalog.md) — per-contract numeric error codes and their meanings.
+- [../docs/examples/README.md](../docs/examples/README.md) — index of runnable SDK and raw-client examples.
+- [../docs/troubleshooting.md](../docs/troubleshooting.md) — common failures and fixes.
+- [VERSIONING.md](VERSIONING.md) — SemVer policy, breaking-change process, and deprecation rules.
 
 ## Install
 
@@ -949,6 +977,180 @@ Typed error reference: the `TxError` hierarchy in
 [src/errors.ts](src/errors.ts), and the per-contract **Errors** tables in
 [../docs/contract-api-reference.md](../docs/contract-api-reference.md).
 
+## Cancellation and timeout guidance
+
+_Issue #1277 — SDK cancellation and timeout guidance_
+
+Transaction helpers in this SDK do not expose an `AbortSignal` parameter. A
+write is a sequence of RPC calls (build → simulate → sign → submit → poll),
+and each stage can end in a different way. This section describes the three
+outcomes you need to distinguish, and what the SDK does and does not do for
+each. It is documentation only — no executable behavior changed.
+
+### The three outcomes
+
+| Outcome | What happened | Where it surfaces | Is the transaction on-chain? |
+|---|---|---|---|
+| **User cancellation** | Your app stopped waiting — the user closed the wallet prompt, dismissed a spinner, or your own wrapper abandoned the promise | Your own code (the promise you abandoned, or a `SigningError` if `signTx` rejected) | No — nothing was submitted by the SDK |
+| **RPC cancellation / timeout** | The RPC endpoint timed out, reset the connection, or returned a transient error | `TransientError` (after `maxRetries` are exhausted) or `TimeoutError` during confirmation | Unknown — the request may have reached the node |
+| **Stale poll result** | The SDK stopped polling at `confirmTimeoutMs` and the transaction was still `NOT_FOUND` | `TimeoutError` with `txHash` and `elapsedMs` | Unknown — it may still land later |
+
+### User cancellation
+
+The SDK has no built-in cancellation token. If a user aborts an operation,
+that is your application's decision, and the SDK cannot tell the difference
+between "the user gave up" and "the app crashed" — the in-flight promise
+simply keeps running until it settles.
+
+Two practical patterns:
+
+1. **Cancel before signing.** If the user cancels before `signTx` is called,
+   nothing has been submitted. Abandon the promise and ignore its result.
+2. **Cancel during signing.** If `signTx` rejects (for example the wallet
+   prompt was closed), the pipeline throws a `SigningError` and does **not**
+   retry — signing failures are never transient. Nothing was submitted.
+
+```ts
+import { SigningError, TxError } from "@veritoken/sdk";
+
+try {
+  await rwa.transfer(from, to, 100n, signTx);
+} catch (err) {
+  if (err instanceof SigningError) {
+    // The user closed the wallet prompt or the signer rejected.
+    // Nothing was submitted — safe to show "cancelled" and let them retry.
+    showCancelled();
+  } else if (err instanceof TxError) {
+    showError(err.kind, err.message);
+  }
+}
+```
+
+**Do not** treat an abandoned promise as a cancellation of the transaction.
+If you stop awaiting a write after `signTx` has resolved, the SDK may still
+submit it. Track the `txHash` (from a `TimeoutError` or your own submission
+log) before telling the user the operation was cancelled.
+
+### RPC cancellation and timeouts
+
+Transient transport failures — `ECONNRESET`, `ECONNREFUSED`, `ETIMEDOUT`,
+`ENOTFOUND`, socket hang-ups, `network`, `429`, `502`, `503`,
+`TRY_AGAIN_LATER` — are retried up to `maxRetries` times (default `3`, so up
+to 4 attempts) with exponential backoff starting at `initialBackoffMs`
+(default `400` ms, capped at 8 s). When retries run out, the pipeline throws
+`TransientError`.
+
+Two things to keep in mind:
+
+- **Retries re-run the whole write.** A retry after a transport error during
+  submission or confirmation rebuilds, re-signs (calling your `signTx`
+  again), and resubmits. There is no de-duplication — see
+  [Retries and timeouts](#retries-and-timeouts).
+- **`timeoutSeconds` is not a cancellation.** It sets the transaction's
+  validity window on the network (`TransactionBuilder.setTimeout`, default
+  `30` s). It does not bound how long the SDK waits for confirmation — that
+  is `confirmTimeoutMs` (default `60_000` ms).
+
+```ts
+import { TransientError } from "@veritoken/sdk";
+
+try {
+  await invoice.redeem(holder, 1_000n, signTx);
+} catch (err) {
+  if (err instanceof TransientError) {
+    // RPC unreachable after maxRetries. The transaction may or may not
+    // have reached the network — check before resubmitting.
+    showRetryLater(err.message);
+  }
+}
+```
+
+### Stale polling outcomes
+
+After a successful `sendTransaction`, the SDK polls `getTransaction` every
+`pollIntervalMs` (default `1_500` ms) until the transaction reaches a final
+status or `confirmTimeoutMs` (default `60_000` ms) elapses. If the deadline
+passes while the status is still `NOT_FOUND`, the pipeline throws
+`TimeoutError` carrying `txHash` and `elapsedMs`.
+
+A `TimeoutError` means **the SDK stopped waiting, not that the transaction
+failed**. The transaction may still be included in a later ledger. Treat it
+as "pending, verify before resubmitting":
+
+```ts
+import { TimeoutError } from "@veritoken/sdk";
+
+try {
+  await invoice.redeem(holder, 1_000n, signTx);
+} catch (err) {
+  if (err instanceof TimeoutError) {
+    // Stale poll: still NOT_FOUND at the deadline. Re-check the hash.
+    const status = await server.getTransaction(err.txHash);
+    if (status.status === "NOT_FOUND") showPending(err.txHash);
+    else if (status.status === "SUCCESS") markRedeemed(err.txHash);
+    else showFailed(err.txHash, status.status);
+  }
+}
+```
+
+Because polling checks the deadline before each sleep, confirmation can take
+up to about `confirmTimeoutMs + pollIntervalMs` plus RPC latency. There is no
+fixed upper bound on a write's total duration once retries are involved.
+
+### Distinguishing the three in one handler
+
+```ts
+import {
+  SigningError,
+  TimeoutError,
+  TransientError,
+  TxError,
+  parseContractError,
+} from "@veritoken/sdk";
+
+try {
+  await rwa.transfer(from, to, 100n, signTx);
+} catch (err) {
+  if (err instanceof SigningError) {
+    // User cancelled the wallet prompt — nothing submitted.
+    showCancelled();
+  } else if (err instanceof TimeoutError) {
+    // Stale poll — submitted but unconfirmed. Verify err.txHash first.
+    showPending(err.txHash);
+  } else if (err instanceof TransientError) {
+    // RPC-level failure after retries — outcome unknown, verify first.
+    showRetryLater(err.message);
+  } else if (err instanceof TxError) {
+    showError(err.kind, err.message);
+  } else {
+    // Contract rejection, e.g. "Insufficient token balance (InsufficientBalance #9)".
+    const parsed = parseContractError("rwa", String(err));
+    showError("contract", parsed ? `${parsed.message} (#${parsed.code})` : rwa.formatError(err));
+  }
+}
+```
+
+### Validation record
+
+This section is documentation only — it introduces no executable behavior.
+It was cross-checked against:
+
+- [src/transaction.ts](src/transaction.ts) — `timeoutSeconds` default `30`, fee validation.
+- [src/clients/base.ts](src/clients/base.ts) — `submitContractTx` polling loop (`pollIntervalMs` default `1_500`, `NOT_FOUND` handling).
+- [src/errors.ts](src/errors.ts) — `TimeoutError`, `TransientError`, `parseContractError`.
+
+Validated with:
+
+```bash
+npm run --workspace sdk typecheck   # from the repository root
+npm run test:sdk                    # from the repository root
+```
+
+Environment limits: both commands are offline — they exercise the mock RPC
+fixtures and do not contact testnet, mainnet, futurenet, or a standalone
+node. No live-network cancellation or timeout behavior is claimed or verified
+by this section.
+
 ## Fee, timeout, retry, and polling configuration
 
 _Issue #1265 — Document fee and timeout configuration_
@@ -1180,6 +1382,100 @@ own test suite instead. See any `src/clients/*.test.ts` for the established
 pattern (happy path, simulation error, malformed payload, network
 rejection).
 
+## Package smoke-test procedure
+
+_Issue #1280 — SDK package smoke-test procedure_
+
+Use this procedure before publishing or after changing the package entry
+point, build config, or `package.json`. It verifies the built declarations,
+runtime exports, peer dependencies, and that the packed tarball installs into
+a clean sample project. All values below are synthetic.
+
+### 1. Build the package
+
+```bash
+# From the repository root
+npm run build:sdk
+```
+
+This compiles `sdk/src` to `sdk/dist`.
+
+### 2. Verify the built declarations and runtime entry
+
+```bash
+ls sdk/dist/index.d.ts sdk/dist/index.js
+```
+
+Both files must exist. `dist/index.d.ts` is the type declaration entry point
+and `dist/index.js` is the runtime entry point referenced by `sdk/package.json`.
+
+### 3. Check runtime exports against the source
+
+The public surface is defined in [src/index.ts](src/index.ts) and asserted by
+[src/index.exports.test.ts](src/index.exports.test.ts). Run the export test:
+
+```bash
+npm run test:sdk -- src/index.exports.test.ts
+```
+
+Then confirm the built entry exposes the same names:
+
+```bash
+node -e "const m = require('./sdk/dist/index.js'); console.log(Object.keys(m).sort().join('\n'))"
+```
+
+Compare the printed list against the exports in `src/index.ts`. Any name
+present in one and missing from the other is a packaging regression.
+
+### 4. Confirm peer dependencies
+
+```bash
+node -e "const p = require('./sdk/package.json'); console.log(p.peerDependencies)"
+```
+
+`@stellar/stellar-sdk` must be listed as a peer dependency (`^12.0.0`). It
+should not be a regular `dependency` — the consuming app installs it.
+
+### 5. Install the packed tarball into a clean sample project
+
+```bash
+# From the repository root
+npm pack --workspace sdk            # produces veritoken-sdk-<version>.tgz
+
+mkdir -p /tmp/veritoken-sdk-smoke && cd /tmp/veritoken-sdk-smoke
+npm init -y
+npm install /path/to/veritoken-sdk-<version>.tgz @stellar/stellar-sdk@^12.0.0
+```
+
+Then run a minimal import against the installed package, using synthetic
+values only:
+
+```js
+// smoke.mjs — run with: node smoke.mjs
+import { createClients, KNOWN_NETWORKS } from "@veritoken/sdk";
+
+console.log("known networks:", KNOWN_NETWORKS);
+const clients = createClients({
+  network: "testnet",
+  contractIds: { rwaToken: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+});
+console.log("rwaToken configured:", Boolean(clients.rwaToken));
+```
+
+The script must print the known networks and `rwaToken configured: true`
+without contacting the network — `createClients` only constructs clients.
+
+### Validation record
+
+Commands above were run from the repository root unless noted. Environment
+limits:
+
+- Steps 1–4 are offline and require no RPC access.
+- Step 5 installs from a local tarball; `npm install` may reach the npm
+  registry for `@stellar/stellar-sdk` unless it is already cached. No
+  testnet, mainnet, futurenet, or standalone node is contacted.
+- The sample contract ID is synthetic and is never used to make an RPC call.
+
 ## SDK fixture refresh checklist
 
 When a contract's public API, error codes, or event shapes change, the SDK's
@@ -1221,6 +1517,56 @@ In short:
 
 Breaking changes are announced in `CHANGELOG.md` under a `### Breaking Changes`
 section and documented with a migration note in `VERSIONING.md`.
+
+## Deprecation notice template
+
+_Issue #1278 — SDK deprecation notice template_
+
+When an export, method, or option is deprecated, record it with the template
+below. Copy it into `CHANGELOG.md` under the release that introduces the
+deprecation, and link the replacement from the affected method's JSDoc. The
+full policy lives in [VERSIONING.md](VERSIONING.md).
+
+```markdown
+### Deprecated: <symbol name> (since <version>)
+
+- **Deprecation date:** YYYY-MM-DD
+- **Deprecated in version:** <x.y.z>
+- **Replacement API:** `<newSymbol>` — see <link to docs or source>
+- **Migration timing:** <when callers should migrate, e.g. "before the next
+  major release">
+- **Compatibility window:** <how long the deprecated symbol keeps working,
+  e.g. "remains available through all 1.x releases">
+- **Removal criteria:** <what must be true before removal, e.g. "removed in
+  the next MAJOR release after the compatibility window ends">
+- **Owner:** <team or maintainer handle responsible for the removal>
+```
+
+Synthetic example:
+
+```markdown
+### Deprecated: `RwaTokenClient.getBalance` (since 1.4.0)
+
+- **Deprecation date:** 2026-01-15
+- **Deprecated in version:** 1.4.0
+- **Replacement API:** `RwaTokenClient.balance` — see
+  [src/clients/RwaTokenClient.ts](src/clients/RwaTokenClient.ts)
+- **Migration timing:** Migrate before the next major release (2.0.0).
+- **Compatibility window:** `getBalance` remains available through all 1.x
+  releases.
+- **Removal criteria:** Removed in 2.0.0 once the 1.x compatibility window
+  has ended and no internal callers remain.
+- **Owner:** @veritoken/sdk-maintainers
+```
+
+Rules:
+
+- A deprecation is a `MINOR` change; removal is a `MAJOR` change.
+- Never remove a deprecated symbol without a completed compatibility window
+  and a recorded removal decision.
+- Keep the replacement API link accurate — it must resolve from `sdk/`.
+
+This section is documentation only — it introduces no executable behavior.
 
 ## Adding a new contract client
 

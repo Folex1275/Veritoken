@@ -59,9 +59,47 @@ CHANGELOG.md entry:
   Update: replace `.recentEventCount` with `.eventCount` at every call site.
 ```
 
+## Deprecation notice template
+
+When an API is deprecated (a `MINOR` release that announces a future `MAJOR` removal), add a notice to `CHANGELOG.md` under the releasing version's `### Deprecated` subsection and to the relevant JSDoc comment in `sdk/src/`. Use the template below so every deprecation carries the same fields.
+
+```markdown
+### Deprecated
+- `OldClient.oldMethod()` — deprecated in `1.4.0`, to be removed in `2.0.0`.
+  - **Deprecation date:** 2025-01-15
+  - **Replacement API:** `NewClient.newMethod()` (added in `1.4.0`)
+  - **Migration timing:** Migrate before the `2.0.0` release; no later than 2025-07-15.
+  - **Compatibility window:** `1.4.x` through `1.x` (at least one `MINOR` release, minimum 90 days).
+  - **Removal criteria:** Removed in `2.0.0` once the compatibility window has elapsed and no supported
+    `@stellar/stellar-sdk` peer version requires the old method.
+  - **Owner / reviewer:** @sdk-maintainer (owner), @sdk-reviewer (reviewer)
+```
+
+Field rules:
+
+| Field | Requirement |
+|---|---|
+| Deprecation date | `YYYY-MM-DD` of the release that first ships the deprecation notice |
+| Replacement API | Exact exported name and the version it was introduced in; write `None` if there is no replacement |
+| Migration timing | A concrete deadline (date or target version), not "soon" |
+| Compatibility window | The range of versions that still support the deprecated API; must span at least one `MINOR` release and 90 days |
+| Removal criteria | The conditions that must hold before the next `MAJOR` may remove the API |
+| Owner / reviewer | GitHub handles of the maintainer who owns the deprecation and the reviewer who confirmed it |
+
+Notes:
+
+- Deprecations are announced in a `MINOR` release and removed only in a `MAJOR` release, per the SemVer rules above.
+- The example names, versions, dates, and handles above are synthetic; replace them with real values.
+- Deprecated APIs must keep working for the entire compatibility window; do not change their behavior while deprecated.
+
 ## Migration guides
 
 _No breaking changes yet — this section will be populated when the first MAJOR bump occurs._
+
+## Validation record
+
+- **Procedure:** Reviewed this document for markdown formatting, internal links (`./package.json`, `../CHANGELOG.md`, `../docs/release-process.md`), and consistency with the SemVer rules and `CHANGELOG.md` section conventions above.
+- **Environment limits:** Documentation-only change; no SDK build, test suite, or network-dependent command was run. Link targets were checked by path inspection only, not by fetching remote URLs.
 
 ## Finding behavioral migration information
 

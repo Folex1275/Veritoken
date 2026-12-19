@@ -150,6 +150,14 @@ against testnet. Network-dependent write paths (`VERITOKEN_EXAMPLE_SUBMIT=1`)
 were not exercised as part of documentation validation and should be verified
 against your own deployment.
 
+For guidance on cancelling in-flight SDK calls, configuring timeouts, and
+interpreting stale-polling results, see
+[SDK cancellation and timeout guidance](../../sdk/README.md#cancellation-and-timeouts).
+For verifying the built package (declarations, runtime exports, peer
+dependencies, and a clean install), follow the
+[SDK package smoke-test procedure](../../sdk/README.md#package-smoke-test).
+=======
+
 ## Minimal KYC status read (JavaScript)
 
 [`kyc_read_example.mjs`](kyc_read_example.mjs) is the shortest path to a
@@ -249,6 +257,11 @@ See [carbon receipt semantics](../carbon-credit-token.md#receipt-lookup-and-veri
 Both examples require deployed contract IDs. Run `bash scripts/deploy.sh` first
 and copy the IDs from `frontend/.env` into the environment variables at the top
 of each file.
+
+For the full list of SDK documentation sections — installation, configuration,
+examples, errors, testing, and contract-specific APIs — see the
+[SDK README navigation](../../sdk/README.md#contents).
+=======
 
 ## Contract addresses
 
