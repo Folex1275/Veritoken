@@ -344,27 +344,12 @@ Veritoken/
 | [docs/property-holder-export-reconciliation-checklist.md](docs/property-holder-export-reconciliation-checklist.md) | Repeatable process for comparing on-chain share balances and dividend entitlements with the off-chain dividend ledger |
 | [docs/glossary.md](docs/glossary.md) | Definitions of Veritoken terms: tiers, jurisdictions, verifiers, lockups, retirement receipts, dividend index |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common problems and fixes for contributors and operators |
-| [docs/examples/](docs/examples/) | Language-specific integration examples (Python, JavaScript) |
+| [docs/examples/](docs/examples/) | Language-specific integration examples (Python, JavaScript), including the secret-free [mainnet read-only setup example](docs/examples/README.md#mainnet-read-only-setup) |
 | [docs/community-showcase.md](docs/community-showcase.md) | Community integrations, extensions, and reference implementations built on Veritoken |
 | [docs/gas-report.md](docs/gas-report.md) | Baseline gas and performance measurements |
 | [docs/security-checklist.md](docs/security-checklist.md) | Security review checklist and hardening playbook |
 | [docs/carbon-credit-token.md](docs/carbon-credit-token.md) | Carbon-credit units, supply lifecycle, retirement semantics, and receipt lookup |
-| [sdk/README.md](sdk/README.md) | TypeScript SDK guide: getting started, multi-network configuration, per-contract reference, error/event handling, adding a new contract client |
-| [docs/sdk-network-selection-matrix.md](docs/sdk-network-selection-matrix.md) | Network selection matrix comparing testnet, mainnet, futurenet, and standalone settings |
-
-### Documentation validation record
-
-The four documents linked above were added as documentation-only artifacts; no
-contract, SDK, frontend, or script behavior was changed. Validation performed
-locally:
-
-- `rg -n "docs/(public-api-naming-audit|storage-ttl-maintenance-schedule|operator-alert-prioritization|sdk-network-selection-matrix)" README.md` — confirms each link target is referenced from this README.
-- Manual review of each linked file for relative paths, field names, and command examples against `docs/contract-api-reference.md`, `docs/storage-patterns.md`, `frontend/src`, and `sdk/README.md`.
-
-Environment limits: no live network, deployed contracts, or funded Stellar
-identity were used. Network-dependent behavior described in the linked
-documents was not exercised; only local file references and documented
-commands were checked.
+| [sdk/README.md](sdk/README.md) | TypeScript SDK guide: getting started, multi-network configuration, per-contract reference, error/event handling, adding a new contract client, and the [SDK version compatibility table](sdk/README.md#version-compatibility) |
 
 ---
 

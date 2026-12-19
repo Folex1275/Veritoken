@@ -15,16 +15,22 @@ For runnable, end-to-end examples (including this SDK vs. raw JS/Python), see
 
 - [Install](#install)
 - [Getting started](#getting-started)
+- [Quickstart data flow](#quickstart-data-flow)
+- [Public SDK method index](#public-sdk-method-index)
 - [Network configuration](#network-configuration)
 - [Network selection matrix](#network-selection-matrix)
 - [Building clients: `createClients` / `ClientFactory`](#building-clients-createclients--clientfactory)
 - [Contract-by-contract reference](#contract-by-contract-reference)
+- [Working with token amounts (`bigint`)](#working-with-token-amounts-bigint)
 - [Error handling](#error-handling)
 - [Retries and timeouts](#retries-and-timeouts)
+- [Fee, timeout, retry, and polling configuration](#fee-timeout-retry-and-polling-configuration)
 - [Event parsing](#event-parsing)
 - [Auth helpers](#auth-helpers)
 - [Running the SDK tests](#running-the-sdk-tests)
 - [Testing your integration](#testing-your-integration)
+- [SDK fixture refresh checklist](#sdk-fixture-refresh-checklist)
+- [SDK walkthroughs](#sdk-walkthroughs)
 - [Adding a new contract client](#adding-a-new-contract-client)
 
 ## Install
@@ -79,6 +85,22 @@ sign (via your `signTx`) → submit → poll for confirmation. You get back the
 confirmed `GetSuccessfulTransactionResponse`, or the call throws. See
 [Retries and timeouts](#retries-and-timeouts) for which stages are retried and
 how long confirmation can take.
+
+### Mainnet read-only example
+
+To query public contract state on mainnet without a wallet, see
+[docs/examples/sdk_mainnet_readonly_example.ts](../docs/examples/sdk_mainnet_readonly_example.ts).
+It uses only read methods (no `signTx`), reads contract IDs from environment
+variables, and contains no secrets or private keys. Run it with:
+
+```bash
+VERITOKEN_NETWORK=mainnet \
+VERITOKEN_RWA_TOKEN_ID=C... \
+npm run --workspace sdk exec -- tsx ../docs/examples/sdk_mainnet_readonly_example.ts
+```
+
+Replace the placeholder contract ID with a real mainnet contract ID you want
+to inspect. The example is read-only and makes no state changes.
 
 ### Using a custom RPC endpoint
 
@@ -297,6 +319,18 @@ factory.get("complianceEngine"); // throws: "complianceEngine was not configured
 See [docs/examples/sdk_client_factory_example.ts](../docs/examples/sdk_client_factory_example.ts)
 for a complete runnable version of both patterns.
 
+If a client is missing, points at the wrong network, or fails with a peer
+dependency error, see the client factory troubleshooting section in
+[docs/troubleshooting.md](../docs/troubleshooting.md).
+
+### Rotating contract IDs
+
+Contract IDs change when a contract is redeployed. Update the IDs in your
+configuration (environment variables or the `contractIds` object passed to
+`createClients` / `ClientFactory`), rebuild any clients that cached the old
+IDs, and verify the new IDs before removing the old references. The full
+procedure is in [docs/troubleshooting.md](../docs/troubleshooting.md).
+
 ## Contract-by-contract reference
 
 Every client extends `BaseContractClient` and takes the same constructor
@@ -465,6 +499,189 @@ in the parameter list, the method is a read.
 | `retire(retireeAddress, amount, beneficiary, reason, signTx)` | **Yes** | Holder-signed; returns `RetirementReceipt` |
 | `updateMeta(adminAddress, meta, signTx)` | **Yes** | Admin-signed |
 
+### Public SDK method index
+
+Every public method on the six client classes, mapped to its contract, its
+purpose, and where an example or the source lives. Method names and
+signatures are taken from the client sources under
+[src/clients/](src/clients/) and cross-checked against the exports in
+[src/index.ts](src/index.ts) and
+[src/index.exports.test.ts](src/index.exports.test.ts). `signTx` in a
+signature means the method is a write (see
+[Signing requirements by method](#signing-requirements-by-method)).
+
+Example locations: **README** links to a snippet in this document;
+**example** links to a runnable file under
+[../docs/examples/](../docs/examples/); **source** links to the client file
+when no dedicated example exists. All examples use synthetic addresses and
+amounts.
+
+#### `KycRegistryClient` — contract `kyc-registry`
+
+| Method | Purpose | Example |
+|---|---|---|
+| `isApproved(addr)` | Check whether an address is approved | [README](#smallest-read-only-call-per-client) |
+| `getRecord(addr)` | Fetch the full KYC record for an address | [source](src/clients/KycRegistryClient.ts) |
+| `getTier(addr)` | Read the KYC tier of an address | [source](src/clients/KycRegistryClient.ts) |
+| `verifierCount()` | Count registered verifiers | [source](src/clients/KycRegistryClient.ts) |
+| `getVerifiers(start, limit)` | Page through registered verifiers | [source](src/clients/KycRegistryClient.ts) |
+| `verifierListPub()` | Read the public verifier list | [source](src/clients/KycRegistryClient.ts) |
+| `getAdmins()` | List registry admins | [source](src/clients/KycRegistryClient.ts) |
+| `health(opts?)` | Read-only health snapshot | [example](../docs/examples/sdk_health_check_example.ts) |
+| `approve(verifier, subject, tier, expiry, jurisdiction, signTx)` | Approve a subject at a tier | [README](#error-handling) |
+| `reject(verifier, subject, signTx)` | Reject a pending subject | [source](src/clients/KycRegistryClient.ts) |
+| `revoke(verifier, subject, signTx)` | Revoke an existing approval | [source](src/clients/KycRegistryClient.ts) |
+| `updateTier(verifier, subject, newTier, signTx)` | Change a subject's tier | [source](src/clients/KycRegistryClient.ts) |
+| `addVerifier(adminAddress, verifier, signTx)` | Add a verifier (admin) | [source](src/clients/KycRegistryClient.ts) |
+| `removeVerifier(adminAddress, verifier, signTx)` | Remove a verifier (admin) | [source](src/clients/KycRegistryClient.ts) |
+| `addAdmin(callerAddress, newAdmin, signTx)` | Add an admin | [source](src/clients/KycRegistryClient.ts) |
+| `removeAdmin(callerAddress, adminToRemove, signTx)` | Remove an admin | [source](src/clients/KycRegistryClient.ts) |
+
+#### `ComplianceEngineClient` — contract `compliance-engine`
+
+| Method | Purpose | Example |
+|---|---|---|
+| `getRules()` | Read the active compliance rules | [source](src/clients/ComplianceEngineClient.ts) |
+| `isBlocklisted(addr)` | Check blocklist membership | [README](#smallest-read-only-call-per-client) |
+| `isAllowlisted(addr)` | Check allowlist membership | [source](src/clients/ComplianceEngineClient.ts) |
+| `canTransfer(from, to, amount)` | Boolean transfer eligibility check | [source](src/clients/ComplianceEngineClient.ts) |
+| `evaluateTransfer(from, to, amount)` | Typed `TransferDecision` for a transfer | [source](src/clients/ComplianceEngineClient.ts) |
+| `holderCount()` | Count registered holders | [source](src/clients/ComplianceEngineClient.ts) |
+| `getLockupStatus(addr)` | Read lockup state for an address | [source](src/clients/ComplianceEngineClient.ts) |
+| `blocklistCount()` | Count blocklisted addresses | [source](src/clients/ComplianceEngineClient.ts) |
+| `getBlocklist(start, limit)` | Page through the blocklist | [source](src/clients/ComplianceEngineClient.ts) |
+| `getTierPolicy(fromTier, toTier)` | Read a tier-pair policy | [source](src/clients/ComplianceEngineClient.ts) |
+| `tierPolicyCount()` | Count configured tier policies | [source](src/clients/ComplianceEngineClient.ts) |
+| `getRiskConfig()` | Read the risk configuration | [source](src/clients/ComplianceEngineClient.ts) |
+| `getJurisdictionRiskScore(jurisdiction)` | Read a jurisdiction risk score | [source](src/clients/ComplianceEngineClient.ts) |
+| `evaluateTransferRisk(fromJurisdiction, toJurisdiction)` | Risk evaluation for a jurisdiction pair | [source](src/clients/ComplianceEngineClient.ts) |
+| `health(opts?)` | Read-only health snapshot | [example](../docs/examples/sdk_health_check_example.ts) |
+| `setRules(adminAddress, rules, signTx)` | Replace the active rules (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `addToBlocklist(adminAddress, addr, signTx)` | Blocklist an address (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `removeFromBlocklist(adminAddress, addr, signTx)` | Unblocklist an address (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `addToAllowlist(adminAddress, addr, signTx)` | Allowlist an address (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `removeFromAllowlist(adminAddress, addr, signTx)` | Remove from allowlist (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `pause(adminAddress, signTx)` | Pause the engine (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `unpause(adminAddress, signTx)` | Unpause the engine (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `registerHolder(callerAddress, addr, signTx)` | Register a holder | [source](src/clients/ComplianceEngineClient.ts) |
+| `unregisterHolder(callerAddress, addr, signTx)` | Unregister a holder | [source](src/clients/ComplianceEngineClient.ts) |
+| `setTierPolicy(adminAddress, fromTier, toTier, policy, signTx)` | Set a tier-pair policy (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `clearTierPolicy(adminAddress, fromTier, toTier, signTx)` | Clear a tier-pair policy (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `setRiskConfig(adminAddress, config, signTx)` | Set the risk configuration (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `setJurisdictionRiskScore(adminAddress, jurisdiction, score, signTx)` | Set a jurisdiction risk score (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+| `clearJurisdictionRiskScore(adminAddress, jurisdiction, signTx)` | Clear a jurisdiction risk score (admin) | [source](src/clients/ComplianceEngineClient.ts) |
+
+#### `RwaTokenClient` — contract `rwa-token`
+
+| Method | Purpose | Example |
+|---|---|---|
+| `balance(addr)` | Token balance of an address | [README](#getting-started) |
+| `totalSupply()` | Total token supply | [source](src/clients/RwaTokenClient.ts) |
+| `allowance(from, spender)` | Remaining allowance | [source](src/clients/RwaTokenClient.ts) |
+| `name()` | Token name | [source](src/clients/RwaTokenClient.ts) |
+| `symbol()` | Token symbol | [source](src/clients/RwaTokenClient.ts) |
+| `decimals()` | Token decimals | [source](src/clients/RwaTokenClient.ts) |
+| `assetType()` | Asset type identifier | [source](src/clients/RwaTokenClient.ts) |
+| `kycRegistry()` | Linked KYC registry contract ID | [source](src/clients/RwaTokenClient.ts) |
+| `complianceEngine()` | Linked compliance engine contract ID | [source](src/clients/RwaTokenClient.ts) |
+| `getComplianceMetadata(key)` | Read a compliance metadata entry | [source](src/clients/RwaTokenClient.ts) |
+| `getTokenExport()` | Export token metadata | [source](src/clients/RwaTokenClient.ts) |
+| `getExternalUri()` | Read the external metadata URI | [source](src/clients/RwaTokenClient.ts) |
+| `checkKycStatus(addr)` | Check KYC status via the token | [source](src/clients/RwaTokenClient.ts) |
+| `health(opts?)` | Read-only health snapshot | [example](../docs/examples/sdk_health_check_example.ts) |
+| `mint(adminAddress, to, amount, signTx)` | Mint tokens (admin) | [source](src/clients/RwaTokenClient.ts) |
+| `transfer(fromAddress, to, amount, signTx)` | Transfer tokens | [README](#getting-started) |
+| `transferFrom(spenderAddress, from, to, amount, signTx)` | Transfer on an allowance | [source](src/clients/RwaTokenClient.ts) |
+| `approve(fromAddress, spender, amount, expirationLedger, signTx)` | Set an allowance | [source](src/clients/RwaTokenClient.ts) |
+| `burn(fromAddress, amount, signTx)` | Burn tokens | [source](src/clients/RwaTokenClient.ts) |
+| `burnFrom(spenderAddress, from, amount, signTx)` | Burn on an allowance | [source](src/clients/RwaTokenClient.ts) |
+| `setAdmin(callerAddress, newAdmin, signTx)` | Change the admin | [source](src/clients/RwaTokenClient.ts) |
+| `setComplianceMetadata(adminAddress, key, value, signTx)` | Set compliance metadata (admin) | [source](src/clients/RwaTokenClient.ts) |
+| `setExternalUri(adminAddress, uri, signTx)` | Set the external URI (admin) | [source](src/clients/RwaTokenClient.ts) |
+| `syncKycStatus(callerAddress, addr, signTx)` | Sync KYC status into the token | [source](src/clients/RwaTokenClient.ts) |
+
+#### `InvoiceTokenClient` — contract `invoice-token`
+
+| Method | Purpose | Example |
+|---|---|---|
+| `getMeta()` | Read invoice metadata | [source](src/clients/InvoiceTokenClient.ts) |
+| `balance(addr)` | Token balance of an address | [source](src/clients/InvoiceTokenClient.ts) |
+| `totalSupply()` | Total token supply | [source](src/clients/InvoiceTokenClient.ts) |
+| `isSettled()` | Whether the invoice is settled | [README](#smallest-read-only-call-per-client) |
+| `allowance(from, spender)` | Remaining allowance | [source](src/clients/InvoiceTokenClient.ts) |
+| `name()` | Token name | [source](src/clients/InvoiceTokenClient.ts) |
+| `symbol()` | Token symbol | [source](src/clients/InvoiceTokenClient.ts) |
+| `decimals()` | Token decimals | [source](src/clients/InvoiceTokenClient.ts) |
+| `issue(adminAddress, to, amount, signTx)` | Issue invoice tokens (admin) | [source](src/clients/InvoiceTokenClient.ts) |
+| `settle(adminAddress, signTx)` | Settle the invoice (admin) | [source](src/clients/InvoiceTokenClient.ts) |
+| `redeem(fromAddress, amount, signTx)` | Redeem invoice tokens | [README](#retries-and-timeouts) |
+| `transfer(fromAddress, to, amount, signTx)` | Transfer tokens | [source](src/clients/InvoiceTokenClient.ts) |
+| `transferFrom(spenderAddress, from, to, amount, signTx)` | Transfer on an allowance | [source](src/clients/InvoiceTokenClient.ts) |
+| `approve(fromAddress, spender, amount, expirationLedger, signTx)` | Set an allowance | [source](src/clients/InvoiceTokenClient.ts) |
+| `updateMeta(adminAddress, meta, signTx)` | Update invoice metadata (admin) | [source](src/clients/InvoiceTokenClient.ts) |
+
+#### `PropertyTokenClient` — contract `property-token`
+
+| Method | Purpose | Example |
+|---|---|---|
+| `getMeta()` | Read property metadata | [source](src/clients/PropertyTokenClient.ts) |
+| `balance(addr)` | Share balance of an address | [source](src/clients/PropertyTokenClient.ts) |
+| `totalShares()` | Total issued shares | [source](src/clients/PropertyTokenClient.ts) |
+| `pendingDividend(holder)` | Unclaimed dividend for a holder | [README](#smallest-read-only-call-per-client) |
+| `name()` | Token name | [source](src/clients/PropertyTokenClient.ts) |
+| `symbol()` | Token symbol | [source](src/clients/PropertyTokenClient.ts) |
+| `decimals()` | Token decimals | [source](src/clients/PropertyTokenClient.ts) |
+| `mint(adminAddress, to, shares, signTx)` | Mint shares (admin) | [source](src/clients/PropertyTokenClient.ts) |
+| `transfer(fromAddress, to, shares, signTx)` | Transfer shares | [source](src/clients/PropertyTokenClient.ts) |
+| `depositDividend(adminAddress, amount, distributionType, signTx)` | Deposit a dividend (admin) | [source](src/clients/PropertyTokenClient.ts) |
+| `claimDividend(holderAddress, signTx)` | Claim a pending dividend | [source](src/clients/PropertyTokenClient.ts) |
+
+#### `CarbonTokenClient` — contract `carbon-credit-token`
+
+| Method | Purpose | Example |
+|---|---|---|
+| `getMeta()` | Read credit metadata | [source](src/clients/CarbonTokenClient.ts) |
+| `balance(addr)` | Credit balance of an address | [source](src/clients/CarbonTokenClient.ts) |
+| `totalSupply()` | Total credit supply | [source](src/clients/CarbonTokenClient.ts) |
+| `totalRetired()` | Total retired credits | [README](#smallest-read-only-call-per-client) |
+| `retirementCount()` | Number of retirement receipts | [source](src/clients/CarbonTokenClient.ts) |
+| `getReceipt(index)` | Read one retirement receipt | [source](src/clients/CarbonTokenClient.ts) |
+| `getReceipts(start, limit)` | Page through retirement receipts | [source](src/clients/CarbonTokenClient.ts) |
+| `name()` | Token name | [source](src/clients/CarbonTokenClient.ts) |
+| `symbol()` | Token symbol | [source](src/clients/CarbonTokenClient.ts) |
+| `decimals()` | Token decimals | [source](src/clients/CarbonTokenClient.ts) |
+| `mint(adminAddress, to, amount, signTx)` | Mint credits (admin) | [source](src/clients/CarbonTokenClient.ts) |
+| `transfer(fromAddress, to, amount, signTx)` | Transfer credits | [source](src/clients/CarbonTokenClient.ts) |
+| `retire(retireeAddress, amount, beneficiary, reason, signTx)` | Retire credits; returns `RetirementReceipt` | [source](src/clients/CarbonTokenClient.ts) |
+| `updateMeta(adminAddress, meta, signTx)` | Update credit metadata (admin) | [source](src/clients/CarbonTokenClient.ts) |
+
+#### Shared base methods
+
+All six clients extend `BaseContractClient`
+([src/clients/base.ts](src/clients/base.ts)) and inherit:
+
+| Method | Purpose | Example |
+|---|---|---|
+| `getEvents(opts?)` | Fetch and parse contract events | [README](#event-parsing) |
+| `formatError(err)` | Turn a thrown error into a readable message | [README](#error-handling) |
+
+#### Validating this index
+
+The index is documentation only — no executable behavior changed. To confirm
+it still matches the source:
+
+```bash
+# 1. List public methods declared on each client class
+grep -nE '^\s+(async )?[a-zA-Z]+\(' sdk/src/clients/*Client.ts
+
+# 2. Confirm the clients and helpers are exported from the package entry point
+npm run test:sdk -- src/index.exports.test.ts
+```
+
+Environment limits: step 1 is a static text scan (no network, no build
+required); step 2 runs the SDK vitest suite locally and needs no RPC access.
+No live-network behavior is claimed or verified by this index.
+
 ### Smallest read-only call per client
 
 Each row is one representative read. All complete without a wallet.
@@ -493,18 +710,89 @@ In most applications you won't construct clients directly — use
 
 ## Working with token amounts (`bigint`)
 
-Token amounts, balances, supplies and dividends are typed as JavaScript
-`bigint` (for example `balance()`, `totalSupply()`, `pendingDividend()` and the
-`amount` fields in `types.ts`). Keep them as `bigint` until the last step.
-Converting them to `number` silently loses precision above
-`Number.MAX_SAFE_INTEGER` (about 9e15).
+_Issue #1262 — SDK amount and precision conventions_
 
-- **Arithmetic:** use `bigint` operators and `n` literals (`100n`). Do not mix
-  them with `number` values; that throws a `TypeError`.
-- **Display:** convert with `toString()` for raw smallest units. For a value
-  with decimals, use the frontend helper
-  [`formatTokenAmount`](../frontend/src/lib/numericFormat.ts), or format it
-  yourself from the string without going through `Number`.
+This section is the single source of truth for how the SDK represents,
+scales, and formats numeric values. It applies to every client in this
+package and to any helper that accepts or returns an amount.
+
+### Representation: integers only
+
+All on-chain amounts are **integers in the token's smallest unit** (base
+units), typed as JavaScript `bigint`. That covers balances, supplies,
+dividends, allowances, transfer/mint/burn amounts, and the `amount` fields in
+[src/types.ts](src/types.ts). There is no floating-point or decimal type in
+the SDK's public surface.
+
+- **Arithmetic:** use `bigint` operators and `n` literals (`100n`). Mixing
+  `bigint` with `number` throws a `TypeError` — that is intentional, it stops
+  silent coercion.
+- **Never** convert an amount to `number` for storage, comparison, or
+  arithmetic. `Number` is exact only up to `Number.MAX_SAFE_INTEGER`
+  (`9_007_199_254_740_991`, ~9e15); larger amounts round silently.
+- **Decimals are metadata, not a type.** A token's `decimals()` read returns
+  the number of decimal places used for *display* (commonly `6` or `7`). It
+  does not change the integer representation of any amount.
+
+### Token units and scaling
+
+An amount is always expressed in base units. To convert between a
+human-readable decimal string and base units, scale by `10 ** decimals`
+using `bigint` arithmetic:
+
+| Human-readable | `decimals()` | Base units (`bigint`) |
+|---|---|---|
+| `1` token | `6` | `1_000_000n` |
+| `1.000000` token | `6` | `1_000_000n` |
+| `0.000001` token | `6` | `1n` |
+| `1` token | `7` (Stellar stroops) | `10_000_000n` |
+| `12.5` tokens | `6` | `12_500_000n` |
+
+```ts
+// Synthetic example: 1_000_000n base units at 6 decimals = 1.000000 token.
+const decimals = 6;
+const baseUnits = 1_000_000n;
+const scale = 10n ** BigInt(decimals); // 1_000_000n
+
+// Base units -> human-readable decimal string (no Number involved).
+function toDecimalString(amount: bigint, decimals: number): string {
+  const scale = 10n ** BigInt(decimals);
+  const whole = amount / scale;
+  const frac = (amount % scale).toString().padStart(decimals, "0");
+  return decimals === 0 ? whole.toString() : `${whole}.${frac}`;
+}
+
+toDecimalString(baseUnits, decimals); // "1.000000"
+```
+
+Notes on units:
+
+- **Stellar stroops** are the native XLM unit (`1 XLM = 10_000_000 stroops`,
+  i.e. 7 decimals). They follow the same rule: keep them as `bigint` base
+  units and scale only at the display boundary.
+- **Rounding is the caller's decision.** The SDK never rounds, truncates, or
+  rescales an amount. If a UI needs to round a decimal string, do it on the
+  string (or with an explicit `bigint` remainder) and record the rounding
+  rule where the value is shown.
+- **Fractional input must be converted before the call.** A method taking
+  `amount: bigint` will not accept `"1.5"` or `1.5`; parse the decimal string
+  into base units first and reject input with more precision than
+  `decimals()` allows rather than truncating it silently.
+
+### Formatting responsibilities
+
+Formatting is a **presentation concern** and lives outside the SDK's contract
+clients:
+
+- **SDK clients** return and accept raw `bigint` base units. They do not
+  format, localize, or attach currency symbols.
+- **Display helpers** (for example the frontend helper
+  [`formatTokenAmount`](../frontend/src/lib/numericFormat.ts)) own decimal
+  placement, grouping, and locale formatting. They must take the amount as
+  `bigint` (or a decimal string) plus the token's `decimals()` — never via
+  `Number`.
+- **Raw display:** `amount.toString()` gives the unscaled integer, which is
+  what you want for logs, receipts, and explorer links.
 - **JSON:** `JSON.stringify` throws on `bigint` by default. Export amounts as
   strings with a replacer, and restore them with `BigInt(...)` on import:
 
@@ -520,6 +808,22 @@ const restored = BigInt(JSON.parse(json).balance); // 1000000000n
 
 Avoid `Number(amount)`, `parseFloat(amount)` and `amount * 1.0` for amounts.
 They can round silently.
+
+### Validation record
+
+This section is documentation only — it introduces no executable behavior.
+It was checked against the client signatures in
+[src/clients/](src/clients/) and the amount fields in
+[src/types.ts](src/types.ts), and validated with:
+
+```bash
+npm run build:sdk   # type-checks the SDK sources referenced above
+```
+
+Link and anchor checks for this README are performed manually (no automated
+doc-link script exists in this repository at the time of writing); the
+relative links above were verified to resolve from `sdk/README.md`.
+=======
 
 ## Error handling
 
@@ -542,6 +846,11 @@ try {
 match a known Soroban contract-error pattern. `ContractName` is one of
 `"rwa" | "carbon" | "invoice" | "property" | "kyc" | "compliance"` — pass the
 same short name a client was constructed with.
+
+For a runnable example covering validation, RPC, wallet, submission, timeout,
+and contract-rejection failures, see
+[docs/examples/sdk_error_handling_example.ts](../docs/examples/sdk_error_handling_example.ts).
+The accompanying guidance is in [docs/troubleshooting.md](../docs/troubleshooting.md).
 
 ## Retries and timeouts
 
@@ -640,6 +949,64 @@ Typed error reference: the `TxError` hierarchy in
 [src/errors.ts](src/errors.ts), and the per-contract **Errors** tables in
 [../docs/contract-api-reference.md](../docs/contract-api-reference.md).
 
+## Fee, timeout, retry, and polling configuration
+
+_Issue #1265 — Document fee and timeout configuration_
+
+Transaction fee, validity window, retry, and confirmation-polling behaviour
+are controlled by `PipelineOptions` (defined in [src/pipeline.ts](src/pipeline.ts))
+and the fee default in [src/transaction.ts](src/transaction.ts). The six
+built-in clients, `createClients`, and `ClientFactory` all use the defaults
+below unless you construct a `TxPipeline` or a client subclass yourself.
+
+| Option | Default | Unit | Where it applies | Guidance |
+|---|---|---|---|---|
+| `fee` | `"100"` | stroops (string) | Base fee per transaction operation, set on the transaction builder in `src/transaction.ts` | 100 stroops is the Stellar base fee. Raise it only if the network is congested and you accept the higher cost; keep it as a string to avoid precision loss. |
+| `timeoutSeconds` | `30` | seconds | Transaction validity window (`TransactionBuilder.setTimeout`) | How long the signed transaction remains valid on the network. Unrelated to confirmation polling. Increase for slow signers; decrease to reduce the window in which a stale transaction can land. |
+| `maxRetries` | `3` | count | Extra attempts after a transient RPC failure (up to 4 attempts total) | Applies to transient transport errors only (see the retry table above). Raise for flaky networks; set to `0` to fail fast. |
+| `initialBackoffMs` | `400` | milliseconds | Delay before the first retry; doubles each retry, capped at 8 s | Raise to reduce load on a struggling RPC; lower for faster recovery on reliable networks. |
+| `confirmTimeoutMs` | `60_000` | milliseconds | How long to poll `getTransaction` after a successful submit | A `TimeoutError` means the SDK stopped waiting, not that the transaction failed. Raise for slow ledgers; lower for snappier failure reporting. |
+| `pollIntervalMs` | `1_500` | milliseconds | Delay between confirmation polls | Lower for faster confirmation detection at the cost of more RPC calls; raise to reduce RPC load. |
+
+Synthetic configuration snippet — construct a `TxPipeline` with non-default
+values and pass it to a client:
+
+```ts
+import { TxPipeline, RwaTokenClient, createServer, NETWORK_PASSPHRASES } from "@veritoken/sdk";
+
+const server = createServer("testnet");
+const pipeline = new TxPipeline(server, NETWORK_PASSPHRASES.testnet, {
+  fee: "200",              // stroops — raise only under congestion
+  timeoutSeconds: 60,      // transaction validity window
+  maxRetries: 5,           // extra attempts on transient RPC errors
+  initialBackoffMs: 250,   // first retry delay; doubles each retry
+  confirmTimeoutMs: 120_000,
+  pollIntervalMs: 2_000,
+});
+
+const rwa = new RwaTokenClient(contractId, server, NETWORK_PASSPHRASES.testnet, pipeline);
+```
+
+Notes and limits:
+
+- **Fee** is a string of stroops. It is not a `bigint` or `number` in the
+  options object; keep it as a string.
+- **`timeoutSeconds`** sets the transaction's validity window on the network.
+  It does not bound how long the SDK polls for confirmation — that is
+  `confirmTimeoutMs`.
+- **Retries** apply only to transient transport errors (timeouts,
+  `ECONNRESET`, `ECONNREFUSED`, `ETIMEDOUT`, `ENOTFOUND`, socket hang-ups,
+  `network`, `429`, `502`, `503`, `TRY_AGAIN_LATER`). Contract rejections,
+  signing failures, and `status: "ERROR"` submissions are not retried.
+- **Polling** checks the deadline before each sleep, so confirmation can take
+  up to about `confirmTimeoutMs + pollIntervalMs` plus RPC latency. There is
+  no fixed upper bound on a write's total duration once retries are involved.
+- **No de-duplication.** A retry after a transport error during submission or
+  confirmation sends a new signed transaction and calls your `signTx` again.
+  Non-idempotent calls can be applied twice if the original reached the
+  network. See [Retries and timeouts](#retries-and-timeouts) for the full
+  stage-by-stage table.
+
 ## Event parsing
 
 _Issue #393 — Typed event parsing_
@@ -659,6 +1026,10 @@ const transfers = filterByName(parsed, "transfer"); // narrows to KnownParsedEve
 
 Every client also exposes a convenience `getEvents` — see
 [src/clients/base.ts](src/clients/base.ts) (`GetContractEventsOptions`).
+
+For a runnable example that filters and interprets KYC, compliance, invoice,
+dividend, and retirement events, see
+[docs/examples/sdk_typed_events_example.ts](../docs/examples/sdk_typed_events_example.ts).
 
 ## Health and analytics
 
@@ -768,6 +1139,24 @@ npm test
 existing `build:sdk` script. Run it from the repository root.
 `npm test` is the package-local command, run from `sdk/`.
 
+Type-check the SDK without emitting output:
+
+```bash
+# From the repository root
+npm run --workspace sdk typecheck
+
+# From inside the sdk/ directory
+npm run typecheck
+```
+
+Validation evidence for documentation-only changes: run `npm run test:sdk`
+and `npm run --workspace sdk typecheck` from the repository root. Both are
+offline checks — they exercise the mock RPC fixtures and do not contact
+testnet, mainnet, futurenet, or a standalone node. Any behaviour that depends
+on a live network (real contract IDs, funded accounts, submitted
+transactions) is **not** verified by these commands and must be exercised
+separately against the target network.
+
 ## Testing your integration
 
 [src/testing/mockRpc.ts](src/testing/mockRpc.ts) is a reusable mock
@@ -790,6 +1179,32 @@ production runtime surface. Import it via a relative/subpath path from your
 own test suite instead. See any `src/clients/*.test.ts` for the established
 pattern (happy path, simulation error, malformed payload, network
 rejection).
+
+## SDK fixture refresh checklist
+
+When a contract's public API, error codes, or event shapes change, the SDK's
+mock fixtures and test expectations can drift out of date. Follow the
+checklist in
+[docs/sdk-fixture-refresh-checklist.md](../docs/sdk-fixture-refresh-checklist.md)
+to review mock contract responses, contract addresses, and ledger/event
+fixtures before merging contract changes. It covers which files to inspect
+(`src/testing/mockRpc.ts`, `src/clients/*.test.ts`, `src/errors.ts`,
+`src/factory.ts`), how to keep synthetic addresses and ledgers consistent,
+and the validation commands to run afterwards.
+
+## SDK walkthroughs
+
+End-to-end, copy-pasteable walkthroughs for the most common SDK workflows.
+Each uses synthetic addresses and placeholder contract IDs — never real keys
+or personal data — and notes which steps require a wallet (`signTx`) versus
+which are read-only.
+
+- **KYC** — approval, status check, tier lookup, expiry check, and
+  revocation: [docs/sdk-kyc-walkthrough.md](../docs/sdk-kyc-walkthrough.md)
+- **Invoice** — create, issue, settle, redeem, and invoice read operations:
+  [docs/sdk-invoice-walkthrough.md](../docs/sdk-invoice-walkthrough.md)
+- **Carbon credit** — issue, retirement, receipt lookup, and supply read
+  operations: [docs/sdk-carbon-credit-walkthrough.md](../docs/sdk-carbon-credit-walkthrough.md)
 
 ## Versioning and breaking changes
 
