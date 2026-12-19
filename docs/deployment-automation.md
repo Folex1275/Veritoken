@@ -376,6 +376,30 @@ A deployment proceeds through these phases:
 The previous canonical manifest and frontend environment remain untouched
 until phase 6 passes in full.
 
+## Pre-deployment go/no-go worksheet
+
+Before any transaction-submitting run (`deploy`, `DEPLOY_RESUME=1 deploy.sh`,
+or a mainnet promotion), complete the
+[pre-deployment go/no-go worksheet](pre-deployment-go-no-go-worksheet.md). It
+combines funding, identity, network, contract artifact, configuration, and
+signoff checks into a single reviewable record.
+
+The worksheet must be completed and signed off:
+
+- before the first deployment to a new network or environment;
+- before promoting a testnet configuration to `mainnet`/`public`;
+- before a resume run when the previous attempt failed mid-way; and
+- whenever the config, artifacts, or identity changed since the last
+  successful verification.
+
+Record the worksheet outcome (go/no-go, reviewer, date, and any waivers) in the
+pull request or release ticket. **Network-dependent checks are unverified
+unless they were actually exercised.** A worksheet item that requires a live
+RPC call, a funded identity, or a Stellar CLI query must be marked as
+"not exercised" with the reason when it could not be run; do not mark it
+passed based on `plan` output alone. `plan` is offline and never proves that
+WASM files exist, that an identity is funded, or that a contract is reachable.
+
 ## Checkpoints and recovery
 
 The in-progress checkpoint is `deploy-manifest.partial.json` by default. It is
@@ -399,6 +423,120 @@ Before reusing a deployed checkpoint record, the orchestrator queries its
 on-chain WASM hash. A changed identity, config, artifact, metadata hash,
 network, or deployed code hash aborts the resume instead of mixing runs.
 
+## Deployment resume scenarios
+
+The scenarios below describe how the orchestrator
+(`scripts/deployment/orchestrator.py`), the runner
+(`scripts/deployment/runner.py`), and the TypeScript deploy helper
+(`deployment/scripts/deploy.ts`) behave when a run does not finish cleanly.
+All contract IDs, hashes, and paths are synthetic placeholders.
+
+### Partial deploy
+
+A run stops after some contracts are uploaded, deployed, or initialized (for
+example, an initializer reverts or the process is interrupted). The partial
+checkpoint `deploy-manifest.partial.json` records each contract's completed
+stage (`uploaded`, `deployed`, `initialized`).
+
+Expected state after the failure:
+
+- `deploy-manifest.json` is unchanged from the last verified run (or absent on
+  a first deploy);
+- `frontend/.env` is unchanged;
+- `deploy-manifest.partial.json` exists and lists the completed stages.
+
+Resume with the same identity and config:
+
+```bash
+DEPLOY_RESUME=1 bash scripts/deploy.sh veritoken-dev
+```
+
+The orchestrator skips already-completed stages and continues from the first
+incomplete one. Do not delete the partial checkpoint to "start clean" unless
+you intend a full redeploy.
+
+### Retry after a transient failure
+
+A transient RPC or CLI error aborts the run without advancing the checkpoint.
+Re-run the same command; the orchestrator re-attempts the failed operation and
+re-verifies any previously recorded deployed contract before reusing it.
+
+```bash
+DEPLOY_RESUME=1 bash scripts/deploy.sh veritoken-dev
+```
+
+Expected state: the checkpoint's completed stages are unchanged before the
+retry, and the retry either advances them or aborts with an `ERROR:` line.
+
+### Network timeout
+
+If the Stellar CLI or RPC times out, the run aborts and the checkpoint reflects
+only operations that completed before the timeout. A timeout does **not** prove
+the transaction failed on-chain — it may have been submitted.
+
+Before resuming:
+
+1. Confirm the network and identity:
+   ```bash
+   stellar keys address veritoken-dev
+   ```
+2. Re-run the resume; the orchestrator queries the on-chain WASM hash for any
+   recorded deployed contract and aborts if it diverges from the checkpoint.
+   ```bash
+   DEPLOY_RESUME=1 bash scripts/deploy.sh veritoken-dev
+   ```
+3. If the resume aborts on a code-hash mismatch, treat the checkpoint as stale
+   and investigate on-chain state before redeploying.
+
+### Mismatched manifest
+
+A resume aborts when the identity, public source address, network, config hash,
+artifact SHA-256, metadata hash, or deployed code hash differs from the
+checkpoint. This is intentional: mixing runs would produce a manifest that
+does not describe any single deployment.
+
+Expected state: the run exits non-zero with an `ERROR:` line naming the
+mismatch; `deploy-manifest.json` and `frontend/.env` remain untouched.
+
+Resolution: restore the original identity/config/artifacts and resume, or
+start a fresh deployment with a new checkpoint after confirming the previous
+partial state is no longer needed. Never hand-edit the checkpoint or manifest
+to force a resume.
+
+### Interrupted verification
+
+If `deploy` completes but `verify` is interrupted (or fails), the manifest and
+`frontend/.env` are only published after verification passes in full. An
+interrupted verification leaves the previous canonical manifest in place and
+may leave a partial `deployment-verification-report.json`.
+
+Re-run verification without redeploying:
+
+```bash
+DEPLOY_MANIFEST=deploy-manifest.json \
+DEPLOY_VERIFICATION_REPORT=deployment-verification-report.json \
+  bash scripts/verify-deployment.sh veritoken-dev
+```
+
+Expected state: the report is rewritten with `"status": "passed"` and
+`summary.failed == 0` before contract IDs are handed off. If verification
+fails, fix the cause and re-run `verify`; do not redeploy blindly.
+
+### Validation evidence and environment limits
+
+The resume scenarios above are documented from the orchestrator, runner, and
+deploy helper source and the fixture tests under
+`scripts/deployment/tests`. They were validated offline with:
+
+```bash
+PYTHONPATH=scripts python3 -m unittest discover \
+  -s scripts/deployment/tests -v
+```
+
+Live network behavior (RPC timeouts, on-chain hash queries during resume) was
+**not** exercised in this documentation change; treat those steps as
+unverified until run against a funded testnet identity.
+
 ## Canonical manifest
 
 `deploy-manifest.json` is a **generated verification and audit artifact**, not
@@ -409,18 +547,73 @@ after a run passes verification, and it is consumed by the
 configure a deployment — deployment inputs live in the config files described
 under [Configuration model](#configuration-model).
 
-`deploy-manifest.json` records these public deployment facts:
+### Manifest review checklist
 
-- schema version, deployment ID, generation, and timestamps;
-- previous manifest SHA-256 for registry lineage;
-- network selector and public source account;
-- config path, profile, and hash;
-- local artifact path, size, SHA-256, and contract metadata hash;
-- uploaded WASM hash and deployed contract ID;
-- constructor or initializer mode and resolved dependency IDs;
-- completed lifecycle stage and operation timestamps;
-- canonical contract-name-to-ID registry; and
-- compatibility keys consumed by the existing drift checker.
+Reviewers must confirm the manifest contains every required field before
+accepting a deployment. Field names below match
+`deployment/scripts/verify-manifest.ts` and the fixture tests under
+`scripts/deployment/tests`.
+
+Required top-level fields:
+
+- `schema_version` — must equal `1`;
+- `deployment_id` — unique identifier for this deployment run;
+- `generated_at` — ISO-8601 timestamp of manifest publication;
+- `previous_manifest_sha256` — SHA-256 of the prior manifest for registry
+  lineage (absent or `null` on a first deployment);
+- `network` — network selector (name, and RPC URL/passphrase for custom
+  networks);
+- `source_account` — public address of the deploying identity;
+- `config_path`, `profile`, and `config_hash` — the config that produced the
+  run;
+- `contracts` — one record per deployed contract; and
+- `registry` — canonical contract-name-to-ID map consumed by the drift
+  checker.
+
+Required per-contract fields in `contracts[]`:
+
+- `name` — stable contract identifier;
+- `artifact_path`, `artifact_size`, and `artifact_sha256` — local artifact
+  facts;
+- `metadata_hash` — hash of the contract's declared metadata;
+- `wasm_hash` — uploaded WASM hash returned by the network;
+- `contract_id` — deployed contract ID;
+- `deployment_mode` — `"constructor"` or `"initialize"`;
+- `dependencies` — resolved dependency contract IDs;
+- `stage` — completed lifecycle stage; and
+- `operations` — per-operation timestamps.
+
+Step-by-step code and metadata digest verification:
+
+1. Compute the local artifact digest and compare it to
+   `contracts[].artifact_sha256`:
+   ```bash
+   sha256sum target/wasm32v1-none/release/kyc_registry.wasm
+   ```
+2. Query the deployed code hash and compare it to `contracts[].wasm_hash`:
+   ```bash
+   stellar contract info hash \
+     --id <contract-id> \
+     --network testnet
+   ```
+3. Query the deployed contract metadata and compare its hash to
+   `contracts[].metadata_hash`:
+   ```bash
+   stellar contract info meta \
+     --id <contract-id> \
+     --network testnet
+   ```
+4. Confirm `registry` maps every contract name to the same `contract_id`
+   recorded in `contracts[]`.
+5. Run the manifest verifier to check the manifest structure and digests
+   automatically:
+   ```bash
+   npx ts-node deployment/scripts/verify-manifest.ts \
+     --manifest deploy-manifest.json
+   ```
+
+Any mismatch between the local artifact, the manifest, and on-chain state is a
+no-go: fix the cause and re-run `verify` rather than editing the manifest.
 
 Verification consumes these recorded facts to compare local artifacts against
 on-chain state: it checks each local artifact's SHA-256 and metadata hash

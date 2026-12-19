@@ -329,6 +329,7 @@ Veritoken/
 | [docs/public-api-naming-audit.md](docs/public-api-naming-audit.md) | Naming consistency review of contract methods, parameters, and return descriptions |
 | [docs/operator-alert-prioritization.md](docs/operator-alert-prioritization.md) | Severity labels and recommended action order for active operator dashboard alerts |
 | [docs/sdk-network-selection-matrix.md](docs/sdk-network-selection-matrix.md) | Testnet, mainnet, futurenet, and standalone settings with required environment variables |
+| [docs/sdk-support-escalation-template.md](docs/sdk-support-escalation-template.md) | SDK support escalation template: network, SDK and Stellar SDK versions, contract ID, transaction hash, and redacted request details |
 | [docs/incident-response.md](docs/incident-response.md) | Operational runbook: pause, key rotation, compromised verifier, upgrade |
 | [docs/kyc-approval-lifecycle.md](docs/kyc-approval-lifecycle.md) | Every KYC holder state, transition, and required role, cross-referenced to contract methods and tests |
 | [docs/kyc-jurisdiction-tier-guidance.md](docs/kyc-jurisdiction-tier-guidance.md) | How to use Basic / Accredited / Institutional tiers and jurisdiction codes, and how to declare supported jurisdictions |
