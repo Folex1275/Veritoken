@@ -197,7 +197,31 @@ An asset contract is ready when:
 - [ ] The deployment verification report passes (see
       [deployment automation](deployment-automation.md)).
 
+## Storage-TTL maintenance
+
+Soroban contract storage entries have a time to live (TTL). If an entry's TTL
+runs out, the entry is archived and calls that read or write it fail until it
+is restored. TTL is not set once at deployment and then forgotten: it must be
+extended on a recurring basis for as long as the contract is in use.
+
+The recurring checks, the exact commands, and the spot-check procedure are in
+the [storage-TTL maintenance schedule](storage-ttl-maintenance-schedule.md).
+Run the TTL checks:
+
+- **Before a release or upgrade** that touches contract storage, so you know
+  the current TTL headroom.
+- **On a fixed calendar cadence** (the schedule document gives the interval)
+  for every deployed contract on testnet and mainnet.
+- **After a long period of inactivity**, before resuming operations, since
+  entries may have been archived while nothing was calling the contract.
+- **When a call fails with an archived-entry or missing-entry error**, as the
+  first diagnostic step before assuming a logic bug.
+
+TTL maintenance is an operational task only. It does not change contract
+behaviour, parameters, or the readiness checks above.
+
 ## Notes for maintainer review
+=======
 
 These came from reading the source. Nothing here was changed:
 

@@ -53,6 +53,10 @@ Veritoken is a reusable, composable kit of Soroban contracts that any team can f
 
 For every public method, data structure, and error code exposed by these contracts, see the [Contract API Reference](docs/contract-api-reference.md).
 
+For the naming consistency review of contract methods, parameters, and return
+descriptions across the API reference and source entry points, see the
+[Public API naming audit](docs/public-api-naming-audit.md).
+
 For admin confirmations, configuration import outcomes, marketplace risk hints,
 and status maintenance wording, see the [Frontend operations and review guide](docs/frontend-operations.md).
 
@@ -231,7 +235,7 @@ The kit is designed to be forked and customised:
 - **Multi-verifier KYC** — the verifier list in `kyc-registry` supports any number of approved verifiers
 - **Off-chain anchoring** — every asset contract has an IPFS hash field for linking to legal documents
 
-Before writing storage code in a fork, read [docs/storage-patterns.md](docs/storage-patterns.md). It maps every `DataKey` in every contract to its storage tier, explains the rationale, and documents where TTL bumps occur — giving you the context needed to make correct decisions for your own asset type.
+Before writing storage code in a fork, read [docs/storage-patterns.md](docs/storage-patterns.md). It maps every `DataKey` in every contract to its storage tier, explains the rationale, and documents where TTL bumps occur — giving you the context needed to make correct decisions for your own asset type. For the recurring maintenance and spot-check cadence that keeps those entries alive, see the [Storage TTL maintenance schedule](docs/storage-ttl-maintenance-schedule.md).
 
 For a full reference of every public method, data structure, and error code across all six contracts, see [docs/contract-api-reference.md](docs/contract-api-reference.md).
 
@@ -321,6 +325,10 @@ Veritoken/
 | [docs/invoice-lifecycle-validation-worksheet.md](docs/invoice-lifecycle-validation-worksheet.md) | Invoice state transitions and rejections, each tied to a unit test |
 | [docs/event-name-review.md](docs/event-name-review.md) | Inventory of every contract event, and where the SDK and indexer names drift from it |
 | [docs/storage-patterns.md](docs/storage-patterns.md) | Storage tier rationale and TTL bump map for every `DataKey` |
+| [docs/storage-ttl-maintenance-schedule.md](docs/storage-ttl-maintenance-schedule.md) | Recurring maintenance and spot-check schedule for storage tiers and TTLs |
+| [docs/public-api-naming-audit.md](docs/public-api-naming-audit.md) | Naming consistency review of contract methods, parameters, and return descriptions |
+| [docs/operator-alert-prioritization.md](docs/operator-alert-prioritization.md) | Severity labels and recommended action order for active operator dashboard alerts |
+| [docs/sdk-network-selection-matrix.md](docs/sdk-network-selection-matrix.md) | Testnet, mainnet, futurenet, and standalone settings with required environment variables |
 | [docs/incident-response.md](docs/incident-response.md) | Operational runbook: pause, key rotation, compromised verifier, upgrade |
 | [docs/kyc-approval-lifecycle.md](docs/kyc-approval-lifecycle.md) | Every KYC holder state, transition, and required role, cross-referenced to contract methods and tests |
 | [docs/kyc-jurisdiction-tier-guidance.md](docs/kyc-jurisdiction-tier-guidance.md) | How to use Basic / Accredited / Institutional tiers and jurisdiction codes, and how to declare supported jurisdictions |

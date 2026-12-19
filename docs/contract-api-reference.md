@@ -13,6 +13,7 @@ The **Errors** tables below summarize the most common codes. For the complete, s
 > - [Property Token](#property-token)
 > - [Carbon Credit Token](#carbon-credit-token)
 > - [Common Workflows](#common-workflows)
+> - [Public API naming audit](#public-api-naming-audit)
 
 ---
 
@@ -1326,6 +1327,35 @@ stellar contract invoke --id <CARBON_TOKEN_ID> --source <HOLDER_KEY> \
   --beneficiary "Acme Corp 2024 offset" \
   --reason "Annual Scope 1 compliance"
 ```
+
+---
+
+## Public API naming audit
+
+The naming conventions, parameter-name rules, and return-description
+conventions used across this reference are recorded in the
+[Public API Naming Audit](public-api-naming-audit.md). That document lists the
+source entry points checked, the naming rules applied, and the review record
+for each contract.
+
+Verified naming corrections applied to this reference:
+
+- **KYC Registry — `get_full_record`:** the `requester` parameter is documented
+  as the address that must authorize the read (the subject or an admin), and
+  the return type is `KycFullRecord` (see [Queries](#queries)).
+- **Compliance Engine — `get_blocklist`:** the pagination parameters are
+  documented as `page` (0-based) and `page_size`, matching the source entry
+  point (see [Blocklist](#blocklist)).
+- **Compliance Engine — `get_jurisdiction_risk_score`:** the SDK client method
+  is `getJurisdictionRiskScore(jurisdiction)`; the contract entry point is
+  `get_jurisdiction_risk(env, jurisdiction: String) → u32` (see
+  [Jurisdiction risk scoring](#jurisdiction-risk-scoring)).
+- **RWA Token — `get_compliance_metadata`:** the return type is `String` for a
+  single key and `ComplianceMetadata` for `get_all_compliance_metadata` (see
+  [Compliance metadata](#compliance-metadata)).
+
+No contract behavior was changed by the audit; the corrections above are
+documentation-only and were verified against the source in `contracts/`.
 
 ---
 
