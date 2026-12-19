@@ -31,6 +31,7 @@ For runnable, end-to-end examples (including this SDK vs. raw JS/Python), see
 - [Testing your integration](#testing-your-integration)
 - [SDK fixture refresh checklist](#sdk-fixture-refresh-checklist)
 - [SDK walkthroughs](#sdk-walkthroughs)
+- [SDK support escalation](#sdk-support-escalation)
 - [Adding a new contract client](#adding-a-new-contract-client)
 
 ## Install
@@ -1205,6 +1206,35 @@ which are read-only.
   [docs/sdk-invoice-walkthrough.md](../docs/sdk-invoice-walkthrough.md)
 - **Carbon credit** — issue, retirement, receipt lookup, and supply read
   operations: [docs/sdk-carbon-credit-walkthrough.md](../docs/sdk-carbon-credit-walkthrough.md)
+
+## SDK support escalation
+
+When an SDK issue can't be resolved from this README,
+[docs/troubleshooting.md](../docs/troubleshooting.md), or the
+[network selection matrix](../docs/sdk-network-selection-matrix.md) — for
+example a reproducible RPC or simulation failure, a contract-error mismatch,
+or a confirmation timeout you can't explain — escalate using the template in
+[docs/sdk-support-escalation-template.md](../docs/sdk-support-escalation-template.md).
+
+Use it when you need a maintainer or subject-matter reviewer to reproduce a
+problem. Include:
+
+- **Network** — `testnet`, `mainnet`, `futurenet`, `standalone`, or your
+  custom network name (see [Network configuration](#network-configuration)).
+- **SDK version** — the `@veritoken/sdk` version from `sdk/package.json`.
+- **Stellar SDK version** — the `@stellar/stellar-sdk` version installed in
+  your app (the peer dependency, `^12.0.0`).
+- **Contract ID** — the contract ID you configured (for example
+  `VITE_RWA_TOKEN_ID`), or a placeholder if it can't be shared.
+- **Transaction hash** — the hash from the failing call or `TimeoutError`,
+  if one exists.
+- **Redacted request details** — the method called, arguments, and the error
+  message or `TxError.kind`, with sensitive values removed.
+
+**Redact before posting:** never include secret keys, seed phrases, signed
+transaction XDR, wallet signatures, or personal/KYC data. Replace addresses,
+contract IDs, and amounts with synthetic placeholders where they aren't
+needed to reproduce the issue. The template includes a redaction checklist.
 
 ## Versioning and breaking changes
 

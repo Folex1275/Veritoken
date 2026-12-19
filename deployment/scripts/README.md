@@ -101,7 +101,15 @@ npx tsx check-funded.ts
 ### `verify-manifest.ts` — Verify deployed contracts
 
 Reads a manifest file and confirms each contract ID is live on-chain and
-responds to a `name()` call.
+responds to a `name()` call. It also rejects placeholder values (for example
+`C...` or `<sha256-hex>`) so an unedited template manifest cannot pass
+verification.
+
+> **Note:** `verify-manifest.ts` checks contract liveness and `name()` only.
+> Full code and metadata digest verification (comparing on-chain WASM hashes
+> against the manifest `wasm_hash` values) is performed by the deployment
+> verification flow described in
+> [`docs/deployment-automation.md`](../../docs/deployment-automation.md).
 
 **Environment variables:**
 
@@ -168,3 +176,16 @@ The deployment workflows require two [GitHub Environments](https://docs.github.c
   }
 }
 ```
+
+The values above are placeholders for illustration only; a real manifest must
+contain actual contract IDs and SHA-256 WASM hashes. See the manifest review
+checklist in
+[`docs/deployment-automation.md`](../../docs/deployment-automation.md) for the
+required fields and how reviewers verify code and metadata digests.
+
+## Related Documentation
+
+- [`docs/deployment-automation.md`](../../docs/deployment-automation.md) —
+  pre-deployment go/no-go worksheet, deployment manifest review checklist, and
+  deployment resume scenarios (partial deploy, retry, network timeout,
+  mismatched manifest, and interrupted verification).
